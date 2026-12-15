@@ -20,7 +20,7 @@ python3 start.py fabrik                     # Entwicklungsstand im Browser (auch
 
 ## Rampen-Leitstand (Lernspiel Dock- und Cut-off-Planung)
 
-`Rampen_Leitstand_Spiel.html` per Doppelklick öffnen. Man leitet den Wareneingang: LKW fahren vor, melden sich an der Pforte an, warten notfalls in der Wartezone oder auf der Straße und setzen rückwärts an die Rampen. Rampen lassen sich anlegen, entfernen, benennen und Bereichen zuordnen (fest, geteilt oder frei). Lieferströme haben LKW-Größe, Entladen oder Beladen, Bereich, Anzahl pro Tag und Ladezeit. Mit Autopilot weist das Spiel selbst zu, ohne ihn klickt man LKW und Rampe an. Der Reiter „Grenze“ spielt den Tag mit 50 bis 250 % der LKW durch und zeigt, ab wann Wartezeit und Überstunden steil ansteigen.
+`Rampen_Leitstand_Spiel.html` per Doppelklick öffnen (UNITY-Farben, Arial). Man leitet den Wareneingang: Fahrzeuge fahren vor, melden sich an der Pforte an, warten dort, bis ihre Rampe frei ist (eine Wartezone lässt sich optional zuschalten), und setzen rückwärts an. Rampen lassen sich anlegen, entfernen, benennen, Bereichen zuordnen (fest, geteilt, frei) und mit Hubtisch ausstatten. Jeder Lieferstrom (großer LKW, kleiner LKW, Transporter; Entladen oder Beladen) enthält einzelne Lieferanten oder Lieferungen mit Zeitfenster und Anzahl, etwa Wäscherei oder Wasserlieferung bei den internen Transporten. Transporter von Paketdiensten brauchen eine Rampe mit Hubtisch; Hoch- und Runterfahren wird als Extrazeit eingerechnet. Mit Autopilot weist das Spiel zu, ohne ihn klickt man LKW und Rampe an. Der Reiter „Grenze“ spielt den Tag mit 50 bis 250 % der Fahrzeuge durch und zeigt, ab wann Wartezeit und Überstunden steil ansteigen.
 
 ## Healthcare Simulation Suite (neu)
 
