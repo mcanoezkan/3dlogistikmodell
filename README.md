@@ -18,6 +18,10 @@ python3 start.py fabrik                     # Entwicklungsstand im Browser (auch
 **Besserer Import für alle Editionen** (Details und weitere Vorschläge in [`hss/docs/IMPORT.md`](hss/docs/IMPORT.md)): Multipolygone und Innenhöfe, `building:part` mit eigenen Höhen und Dachformen, begradigte und rechtwinklig gestellte Umrisse (Rechtecke mit Griffen), Hallen als hohe Eingeschosser, Dachformen aus `roof:shape`, Einzelbäume, amtliche Grundrisse und Flurstücke aus ALKIS NRW, Luftbild als Unterlage (DOP NRW/Bayern, Esri), Ersatzweg über die OSM-API, wenn Overpass ausfällt, und die Herkunft jeder Angabe im Inspektor.
 
 
+## Rampen-Leitstand (Lernspiel Dock- und Cut-off-Planung)
+
+`Rampen_Leitstand_Spiel.html` per Doppelklick öffnen. Man leitet den Wareneingang: LKW fahren vor, melden sich an der Pforte an, warten notfalls in der Wartezone oder auf der Straße und setzen rückwärts an die Rampen. Rampen lassen sich anlegen, entfernen, benennen und Bereichen zuordnen (fest, geteilt oder frei). Lieferströme haben LKW-Größe, Entladen oder Beladen, Bereich, Anzahl pro Tag und Ladezeit. Mit Autopilot weist das Spiel selbst zu, ohne ihn klickt man LKW und Rampe an. Der Reiter „Grenze“ spielt den Tag mit 50 bis 250 % der LKW durch und zeigt, ab wann Wartezeit und Überstunden steil ansteigen.
+
 ## Healthcare Simulation Suite (neu)
 
 Im Ordner [`hss/`](hss/README.md): Baukasten für Krankenhaus-Campus in 3D (Gebäude mit anpassbaren Fassaden und Rundungen, Brücken, Gelände, Wege, Verkehr, Etagen-Innenausbau, AWT) mit Objektbibliothek, Stationsplaner (Grundriss nach Gebäudetiefe, vollständig eingerichtete Räume), Flächenansicht nach DIN 277 und Simulation der Material-, Waren- und Personenflüsse inklusive Hotspot-Analyse, Fahrzeugbedarf und Ich-Perspektive. Demo-Modus „UNITY Hospital“; Standortmodelle BwZK Koblenz und Klinikum Hanau (Bestand und Variante) als bearbeitbare Projekte.

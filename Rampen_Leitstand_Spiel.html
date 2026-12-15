@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rampen-Leitstand</title>
+<meta name="claude:search" content="Ein kleines Logistikspiel: Man leitet den Wareneingang eines Lagers und weist ankommende LKW den Laderampen zu. Große und kleine LKW fahren an der Pforte vor, rangieren rückwärts an die Rampen und werden be- oder entladen; bei zu vielen Anlieferungen bildet sich eine Schlange auf der Straße. Rampen, Bereiche, Lieferströme, Öffnungszeiten und Ladezeiten lassen sich einstellen, ein Belastungstest zeigt, ab wie vielen LKW pro Tag die Rampen nicht mehr reichen. Draufsicht im Stil eines Aufbauspiels, auch Dock-Planung, Cut-off-Planung oder Zeitfenstermanagement genannt.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#f3eee4,#1a1d1b);--panel:light-dark(#fffaf1,#232724);--ink:light-dark(#2b2a27,#ece8df);
+--mut:light-dark(#6f6a60,#a8a296);--line:light-dark(#e2d9c8,#3a3f3b);--acc:#e8682a;--acc2:light-dark(#fde7d9,#4a2c1d);
+--head:light-dark(#2f4a3f,#18251f);--ok:#2f9e5b;--chip:light-dark(#f2ebdd,#2d322e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Nunito,system-ui,sans-serif;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+header{background:var(--head);color:#f6f1e6;display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding:10px 18px}
+header h1{font-size:22px;line-height:1.1;margin:0;font-weight:800}
+header .sub{font-size:13px;opacity:.8}
+.clock{font-size:34px;font-weight:800;letter-spacing:.5px;font-variant-numeric:tabular-nums;min-width:4.2ch}
+.clock.late{color:#ffb38a}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-left:auto}
+.btn{border:0;border-radius:12px;padding:9px 16px;min-height:44px;font-weight:700;cursor:pointer;background:rgba(255,255,255,.14);color:inherit}
+.btn:hover{background:rgba(255,255,255,.24)}
+.btn.go{background:var(--acc);color:#fff}
+.seg{display:inline-flex;border-radius:12px;overflow:hidden;background:rgba(255,255,255,.12)}
+.seg button{border:0;background:none;padding:9px 12px;min-height:44px;cursor:pointer;font-weight:700;color:inherit;opacity:.75}
+.seg button.on{background:rgba(255,255,255,.9);color:#2f4a3f;opacity:1}
+.tog{display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:700;min-height:44px}
+.tog input{width:20px;height:20px;accent-color:var(--acc)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:0;align-items:start}
+@media(max-width:1000px){main{grid-template-columns:minmax(0,1fr)}}
+.stage{padding:12px 14px 16px}
+.ticker{font-size:14px;color:var(--mut);min-height:22px;margin:0 2px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ticker b{color:var(--ink)}
+.wrap{position:relative;border-radius:16px;overflow:hidden;box-shadow:0 6px 24px rgba(40,30,10,.18)}
+canvas{display:block;width:100%;cursor:pointer;touch-action:manipulation}
+.kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:12px}
+@media(max-width:640px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px 12px}
+.kpi span{display:block;font-size:13px;color:var(--mut)}
+.kpi b{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums}
+.kpi.warn b{color:var(--acc)}
+.chartbox{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-top:8px}
+.chartbox h4{margin:0 0 4px;font-size:14px}
+.chartbox svg{display:block;width:100%;overflow:visible}
+aside{background:var(--panel);border-left:1px solid var(--line);min-height:calc(100vh - 66px)}
+@media(max-width:1000px){aside{border-left:0;border-top:1px solid var(--line);min-height:0}}
+.tabs{display:flex;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel);z-index:2}
+.tabs button{flex:1;border:0;background:none;padding:12px 4px;min-height:48px;font-weight:700;cursor:pointer;color:var(--mut);border-bottom:3px solid transparent}
+.tabs button.on{color:var(--ink);border-color:var(--acc)}
+.pane{padding:14px 16px 24px}
+.pane h3{font-size:16px;margin:16px 0 6px}
+.pane h3:first-child{margin-top:0}
+.pane h3 small{font-weight:600;color:var(--mut);font-size:13px}
+.hint{font-size:13px;color:var(--mut);margin:0 0 10px}
+.card{border:1px solid var(--line);border-radius:14px;padding:10px;margin-bottom:10px;background:light-dark(#fff,#272b28)}
+.row{display:flex;gap:8px;align-items:center}
+.row input[type=text]{flex:1;border:1px solid var(--line);border-radius:10px;padding:7px 10px;font-size:16px;background:transparent;font-weight:700}
+.tag{font-size:12px;color:var(--mut);white-space:nowrap}
+.x{border:0;background:none;font-size:22px;line-height:1;width:36px;height:36px;border-radius:10px;cursor:pointer;color:var(--mut)}
+.x:hover{background:var(--chip);color:var(--ink)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{border:2px solid var(--c);background:transparent;border-radius:20px;padding:4px 11px;font-size:13px;font-weight:700;cursor:pointer;min-height:34px}
+.chip.on{background:var(--c);color:#fff}
+.dept{display:flex;align-items:center;gap:6px;margin-bottom:6px}
+.dot{width:14px;height:14px;border-radius:50%;flex:none}
+.dept input{flex:1;border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:16px;background:transparent}
+.add{border:2px dashed var(--line);background:none;border-radius:12px;padding:8px 14px;min-height:44px;font-weight:700;cursor:pointer;width:100%;color:var(--mut)}
+.add:hover{border-color:var(--acc);color:var(--acc)}
+.pseg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-top:8px}
+.pseg button{flex:1;border:0;background:none;padding:7px 6px;min-height:38px;cursor:pointer;font-weight:700;font-size:13px;color:var(--mut)}
+.pseg button.on{background:var(--acc);color:#fff}
+.sl{display:grid;grid-template-columns:1fr auto;gap:0 8px;margin-top:10px;font-size:14px}
+.sl b{font-variant-numeric:tabular-nums}
+.sl input{grid-column:1/-1;width:100%;accent-color:var(--acc);height:28px}
+.sel{display:flex;gap:8px;align-items:center;margin-top:10px;font-size:14px}
+.sel select{flex:1;border:1px solid var(--line);border-radius:10px;padding:7px;font-size:16px;background:var(--panel)}
+.warnbox{background:var(--acc2);border-radius:12px;padding:8px 12px;font-size:13px;margin:8px 0}
+.bars .b{display:grid;grid-template-columns:5.5em minmax(0,1fr) 3em;gap:8px;align-items:center;font-size:13px;margin:5px 0}
+.bars .t{height:14px;background:var(--chip);border-radius:7px;overflow:hidden}
+.bars .t i{display:block;height:100%;border-radius:7px;background:#257de0}
+.bars .b span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.big{width:100%;border:0;border-radius:12px;background:var(--acc);color:#fff;font-weight:800;padding:12px;min-height:48px;cursor:pointer;margin-top:6px}
+.over{position:fixed;inset:0;z-index:8;display:none;align-items:center;justify-content:center;background:rgba(30,40,34,.45);padding:12px}
+.over.show{display:flex}
+.modal{background:var(--panel);color:var(--ink);border-radius:18px;padding:18px 20px;max-width:440px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,.3);max-height:100%;overflow:auto}
+.modal h2{margin:0 0 4px;font-size:26px;line-height:1.1}
+.modal .stats{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;margin:12px 0}
+.modal .stats div{font-size:14px;color:var(--mut)}.modal .stats b{display:block;font-size:20px;color:var(--ink)}
+.modal .acts{display:flex;flex-wrap:wrap;gap:8px}
+.modal .acts button{flex:1;border:0;border-radius:12px;padding:10px 12px;min-height:44px;font-weight:700;cursor:pointer;background:var(--chip)}
+.modal .acts button.go{background:var(--acc);color:#fff}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#2f4a3f;color:#fff;padding:10px 18px;border-radius:14px;font-weight:700;opacity:0;transition:opacity .3s;pointer-events:none;z-index:9;max-width:90vw}
+.toast.show{opacity:1}
+.note{font-size:12px;color:var(--mut);margin-top:10px}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Rampen-Leitstand</h1>
+    <div class="sub">Du leitest heute den Wareneingang. Reichen die Rampen?</div>
+  </div>
+  <div class="clock" id="clock">06:00</div>
+  <div class="ctrl">
+    <button class="btn go" id="play">Start</button>
+    <div class="seg" id="speed" role="group" aria-label="Tempo">
+      <button data-v="2">Langsam</button><button data-v="6" class="on">Normal</button><button data-v="20">Schnell</button><button data-v="60">Turbo</button>
+    </div>
+    <label class="tog"><input type="checkbox" id="auto" checked> Autopilot</label>
+    <button class="btn" id="newday">Neuer Tag</button>
+  </div>
+</header>
+<main>
+  <section class="stage">
+    <div class="ticker" id="ticker">Drücke <b>Start</b>. Mit Autopilot weist das Spiel die LKW selbst zu. Ohne Autopilot klickst du einen wartenden LKW und dann eine Rampe an.</div>
+    <div class="wrap" id="wrap">
+      <canvas id="cv" aria-label="Lagerhof mit Laderampen, Pforte, Wartezone und Straße"></canvas>
+      <div class="over" id="over"><div class="modal" id="modal"></div></div>
+    </div>
+    <div class="kpis">
+      <div class="kpi"><span>Angekommen</span><b id="k1">0</b></div>
+      <div class="kpi"><span>Fertig abgefertigt</span><b id="k2">0</b></div>
+      <div class="kpi" id="kq"><span>Warten gerade</span><b id="k3">0</b></div>
+      <div class="kpi"><span>Ø Wartezeit je LKW</span><b id="k4">0 min</b></div>
+      <div class="kpi"><span>Längste Schlange</span><b id="k5">0</b></div>
+    </div>
+    <div class="chartbox">
+      <h4>Wartende LKW im Tagesverlauf (Straße und Wartezone)</h4>
+      <svg id="live" height="110"></svg>
+    </div>
+  </section>
+  <aside>
+    <div class="tabs" id="tabs">
+      <button data-t="rampen" class="on">Rampen</button><button data-t="verkehr">Verkehr</button><button data-t="betrieb">Betrieb</button><button data-t="grenze">Grenze</button>
+    </div>
+    <div class="pane" id="pane"></div>
+  </aside>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+{
+const $ = s => document.querySelector(s);
+const PAL = ['#257de0','#00b894','#f47230','#ee7fac','#6a4ce2','#008a17','#f2a600','#ec4647'];
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = t => { t = Math.max(0, Math.round(t)); return String(Math.floor(t/60)%24).padStart(2,'0')+':'+String(t%60).padStart(2,'0'); };
+const dur = m => { m = Math.round(m); return m < 60 ? m+' min' : Math.floor(m/60)+' h '+String(m%60).padStart(2,'0')+' min'; };
+
+/* ---------- Einstellungen ---------- */
+const DEF = () => ({
+  open: 6*60, close: 16*60, pforte: 3, buffer: 3, pattern: 'zufall', spread: 20,
+  depts: [{id:'we',name:'Wareneingang',color:PAL[0]},{id:'in',name:'Interne Transporte',color:PAL[1]},{id:'va',name:'Versand',color:PAL[2]}],
+  docks: [
+    {name:'Dock 1',depts:['we']},{name:'Dock 2',depts:['we']},{name:'Dock 3',depts:['we']},
+    {name:'Dock 4',depts:['we','in']},{name:'Dock 5',depts:['in']},{name:'Dock 6',depts:['va']},{name:'Dock 7',depts:[]}
+  ],
+  flows: [
+    {name:'Lieferanten mit Paletten',size:'gross',op:'ent',dept:'we',n:24,dur:40},
+    {name:'Interne Anlieferung',size:'klein',op:'ent',dept:'in',n:18,dur:15},
+    {name:'Interne Abholung',size:'klein',op:'be',dept:'in',n:14,dur:20},
+    {name:'Versand',size:'gross',op:'be',dept:'va',n:6,dur:45}
+  ]
+});
+const KEY = 'rampenLeitstand.v1';
+let cfg;
+try { cfg = JSON.parse(localStorage.getItem(KEY)) || DEF(); } catch(e) { cfg = DEF(); }
+if (!cfg.docks || !cfg.flows || !cfg.depts) cfg = DEF();
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch(e) {} };
+const deptOf = id => cfg.depts.find(d => d.id === id);
+
+/* ---------- Geometrie ---------- */
+function geo(c){
+  const nb = c.buffer, BX0 = 34, SW = 72;
+  const GX = BX0 + Math.max(nb,1)*SW + 74, X0 = GX + 54, DS = 120, n = c.docks.length;
+  const hallW = Math.max(n,1)*DS + 40, EX = X0 + hallW + 70, W = EX + 170;
+  return {nb,BX0,SW,GX,X0,DS,n,hallW,EX,W,H:620,hallY:34,doorY:232,YL:410,YL2:456,fenceY:496,LIN:530,LOUT:568,stallY:334,
+    dx:i => X0 + 20 + DS*(i+.5), sx:j => BX0 + SW*(j+.5)};
+}
+const ROAD=320, YARD=150, REV=55, PULL=95, EXIT=210;
+const N=-Math.PI/2, S=Math.PI/2, E=0, Wd=Math.PI;
+
+/* ---------- Pfade ---------- */
+function mkPath(w){
+  const pts=[{x:w[0].x,y:w[0].y}];
+  for(let i=1;i<w.length;i++){
+    const a=w[i-1], b=w[i], d=Math.hypot(b.x-a.x,b.y-a.y), k=d*.5;
+    const c1={x:a.x+Math.cos(a.h)*k,y:a.y+Math.sin(a.h)*k}, c2={x:b.x-Math.cos(b.h)*k,y:b.y-Math.sin(b.h)*k};
+    for(let j=1;j<=20;j++){const t=j/20,u=1-t;
+      pts.push({x:u*u*u*a.x+3*u*u*t*c1.x+3*u*t*t*c2.x+t*t*t*b.x,y:u*u*u*a.y+3*u*u*t*c1.y+3*u*t*t*c2.y+t*t*t*b.y});}
+  }
+  const cum=[0]; for(let i=1;i<pts.length;i++) cum.push(cum[i-1]+Math.hypot(pts[i].x-pts[i-1].x,pts[i].y-pts[i-1].y));
+  return {pts,cum,len:cum[cum.length-1]};
+}
+function at(P,s){
+  const {pts,cum}=P; let i=1; while(i<cum.length-1 && cum[i]<s) i++;
+  const a=pts[i-1], b=pts[i], f=Math.min(1,Math.max(0,(s-cum[i-1])/((cum[i]-cum[i-1])||1)));
+  return {x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f,h:Math.atan2(b.y-a.y,b.x-a.x)};
+}
+function rng(seed){ let a=seed>>>0; return ()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;}; }
+const allowed = (d,k) => !d.c.depts.length || d.c.depts.includes(k.dept);
+const rank = d => d.c.depts.length===1 ? 0 : d.c.depts.length>1 ? 1 : 2;
+
+/* ---------- Simulation ---------- */
+class Sim{
+  constructor(c,seed){
+    this.c=c; this.g=geo(c); this.t=c.open; this.auto=true; this.log=()=>{};
+    const R=rng(seed), g=this.g, span=Math.max(30,c.close-c.open-30), all=[];
+    this.docks=c.docks.map((d,i)=>({c:d,i,truck:null,busy:0,count:0}));
+    this.stalls=Array.from({length:c.buffer},()=>null);
+    c.flows.forEach((f,fi)=>{ for(let k=0;k<f.n;k++){
+      let u = c.pattern==='gleich' ? (k+.5)/f.n+(R()-.5)*.5/f.n : c.pattern==='morgen' ? (R()<.45 ? R()*.22 : R()) : R();
+      u=Math.min(1,Math.max(0,u)); const big=f.size==='gross';
+      all.push({f:fi,big,L:big?100:58,Wd:big?27:23,op:f.op,dept:f.dept,arr:c.open+u*span,
+        dur:Math.max(3,f.dur*(1+(R()*2-1)*c.spread/100)),state:'pending',wait:0,x:g.W+80,y:g.LIN,h:Wd,load:f.op==='ent'?1:0,path:null});
+    }});
+    all.sort((a,b)=>a.arr-b.arr); all.forEach((k,i)=>k.id=i+1);
+    this.pending=all; this.total=all.length; this.queue=[]; this.trucks=[]; this.done=[]; this.series=[]; this.maxQ=0; this.next=c.open; this.end=null; this.waitSum=0;
+  }
+  parked(){ return this.stalls.filter(k=>k&&k.state==='parked'); }
+  waiting(){ return this.queue.length + this.stalls.filter(Boolean).length; }
+  free(k){ return this.docks.filter(d=>!d.truck&&allowed(d,k)).sort((a,b)=>rank(a)-rank(b)||a.i-b.i); }
+  go(k,w,sp,state,rev,cb){ k.path=mkPath(w); k.s=0; k.sp=sp; k.state=state; k.rev=rev; k.cb=cb; }
+  sendDock(k,d){
+    const g=this.g, x=g.dx(d.i), Sx=x+115, Dy=g.doorY+k.L/2+3; let w;
+    if(k.stall!=null){ const sx=g.sx(k.stall); this.stalls[k.stall]=null; k.stall=null;
+      w=[{x:sx,y:g.stallY,h:N},{x:sx+46,y:g.stallY-70,h:E},{x:g.X0-26,y:g.stallY,h:S},{x:g.X0+26,y:g.YL,h:E},{x:Sx,y:g.YL,h:E}];
+    } else { this.queue.shift();
+      w=[{x:k.x,y:k.y,h:Wd},{x:g.GX,y:g.LIN-62,h:N},{x:g.GX+56,y:g.YL,h:E},{x:Sx,y:g.YL,h:E}]; }
+    d.truck=k; k.dock=d; k.start=this.t;
+    this.log(`LKW ${k.id} fährt zu <b>${esc(d.c.name)}</b>`);
+    this.go(k,w,YARD,'toDock',false,()=>{
+      this.go(k,[{x:Sx,y:g.YL,h:Wd},{x:x,y:Dy,h:N}],REV,'reverse',true,()=>{
+        k.state='work'; k.timer=k.dur; d.count++; });
+    });
+  }
+  sendBuffer(k,j){
+    const g=this.g, sx=g.sx(j); this.queue.shift(); this.stalls[j]=k; k.stall=j;
+    const w=[{x:k.x,y:k.y,h:Wd},{x:g.GX,y:g.LIN-62,h:N},{x:g.GX-46,y:g.YL+14,h:Wd}];
+    if(sx+60 < g.GX-70) w.push({x:sx+60,y:g.YL+14,h:Wd});
+    w.push({x:sx,y:g.stallY,h:N});
+    this.log(`LKW ${k.id} wartet in der <b>Wartezone</b>`);
+    this.go(k,w,YARD,'toBuffer',false,()=>{k.state='parked';});
+  }
+  pullout(k){
+    const g=this.g, d=k.dock, x=g.dx(d.i), Dy=g.doorY+k.L/2+3;
+    this.go(k,[{x,y:Dy,h:S},{x:x+78,y:g.YL2,h:E}],PULL,'pullout',false,()=>{
+      d.truck=null; k.dock=null;
+      const w=[{x:x+78,y:g.YL2,h:E}]; if(x+78 < g.EX-60) w.push({x:g.EX-42,y:g.YL2,h:E});
+      w.push({x:g.EX,y:g.fenceY+4,h:S},{x:g.EX+56,y:g.LOUT,h:E},{x:g.W+160,y:g.LOUT,h:E});
+      this.go(k,w,EXIT,'exit',false,()=>{k.state='done'; k.fin=this.t; this.done.push(k);});
+    });
+  }
+  dispatch(){
+    for(const k of this.parked().sort((a,b)=>a.arr-b.arr)){ const d=this.free(k)[0]; if(d) this.sendDock(k,d); }
+    const h=this.queue[0];
+    if(h && h.state==='cleared'){ const d=this.free(h)[0];
+      if(d) this.sendDock(h,d); else { const j=this.stalls.indexOf(null); if(j>=0) this.sendBuffer(h,j); } }
+  }
+  step(dt){
+    const g=this.g; this.t+=dt;
+    while(this.pending.length && this.pending[0].arr<=this.t){ const k=this.pending.shift(); k.state='queue'; this.queue.push(k); this.trucks.push(k); }
+    let front=g.GX+14;
+    this.queue.forEach((k,i)=>{
+      const tx=front+k.L/2; front+=k.L+14; const d=k.x-tx; let mv=false;
+      if(d>.05){ k.x-=Math.min(d,ROAD*dt); mv=true; }
+      if(i===0 && !mv && k.state==='queue'){ k.state='pforte'; k.timer=this.c.pforte; }
+      if(k.state==='pforte'){ k.timer-=dt; if(k.timer<=0){ k.state='cleared'; } }
+      else if(!mv){ k.wait+=dt; }
+    });
+    for(const k of this.trucks){
+      if(k.state==='parked') k.wait+=dt;
+      if(k.path){ k.s+=k.sp*dt; const p=at(k.path,Math.min(k.s,k.path.len)); k.x=p.x; k.y=p.y; k.h=p.h+(k.rev?Math.PI:0);
+        if(k.s>=k.path.len){ const cb=k.cb; k.path=null; cb(); } }
+      if(k.state==='work'){ k.timer-=dt; const p=1-k.timer/k.dur; k.load=k.op==='ent'?1-p:p;
+        if(k.timer<=0){ k.load=k.op==='ent'?0:1; this.pullout(k); } }
+    }
+    if(this.auto) this.dispatch();
+    for(const d of this.docks) if(d.truck) d.busy+=dt;
+    this.maxQ=Math.max(this.maxQ,this.queue.length);
+    while(this.t>=this.next){ this.series.push({t:this.next,q:this.waiting()}); this.next+=5; }
+    this.trucks=this.trucks.filter(k=>k.state!=='done');
+    if(this.end==null && !this.pending.length && (!this.trucks.length || this.t>this.c.close+720)) this.end=this.t;
+  }
+  arrived(){ return this.total-this.pending.length; }
+  avgWait(){ const a=[...this.trucks,...this.done]; return a.length ? a.reduce((s,k)=>s+k.wait,0)/a.length : 0; }
+}
+
+/* ---------- Zustand ---------- */
+let seed = (Math.random()*1e9)|0;
+let sim, running=false, speed=6, sel=null, endShown=false, tab='rampen', limitRes=null;
+const ui = {auto:true};
+const tick = $('#ticker');
+function logMsg(m){ tick.innerHTML = `<b>${fmt(sim.t)}</b> · ${m}`; }
+function restart(msg){
+  sim = new Sim(cfg, seed); sim.auto = ui.auto; sim.log = logMsg; sel=null; endShown=false;
+  $('#over').classList.remove('show'); save(); renderPanel(); resize(); if(msg) toast(msg);
+}
+let tt; function toast(m){ const e=$('#toast'); e.textContent=m; e.classList.add('show'); clearTimeout(tt); tt=setTimeout(()=>e.classList.remove('show'),2600); }
+
+/* ---------- Zeichnen ---------- */
+const cv=$('#cv'), ctx=cv.getContext('2d'); let scale=1, dpr=1;
+function resize(){
+  const g=sim.g, w=$('#wrap').clientWidth; dpr=window.devicePixelRatio||1; scale=w/g.W;
+  cv.width=w*dpr; cv.height=g.H*scale*dpr; cv.style.height=(g.H*scale)+'px';
+}
+const ro=new ResizeObserver(()=>{ if(sim) resize(); }); ro.observe($('#wrap'));
+
+function txt(s,x,y,size,color,align='center',weight=700){
+  ctx.font=`${weight} ${Math.max(size,11/scale)}px Nunito, system-ui, sans-serif`; ctx.fillStyle=color; ctx.textAlign=align; ctx.textBaseline='middle'; ctx.fillText(s,x,y);
+}
+function rr(x,y,w,h,r){ ctx.beginPath(); ctx.roundRect(x,y,w,h,r); }
+const TREES=[];
+function trees(g){
+  if(TREES.g===g) return TREES; TREES.length=0; TREES.g=g; const R=rng(7);
+  for(let x=20;x<g.W;x+=46+R()*40){ TREES.push({x,y:604+R()*10,r:12+R()*8}); }
+  for(let y=30;y<g.YL2;y+=50+R()*30){ TREES.push({x:g.EX+70+R()*70,y,r:13+R()*9}); }
+  for(let x=10;x<g.X0-30;x+=40+R()*30){ TREES.push({x,y:16+R()*14,r:10+R()*7}); }
+  return TREES;
+}
+function drawTruck(k,now){
+  const L=k.L, w=k.Wd, d=deptOf(k.dept), col=d?d.color:'#8a8578';
+  ctx.save(); ctx.translate(k.x,k.y); ctx.rotate(k.h);
+  ctx.fillStyle='rgba(0,0,0,.18)'; rr(-L/2+3,-w/2+4,L,w,5); ctx.fill();
+  const cab=k.big?22:17, box=L-cab-3;
+  rr(-L/2,-w/2,box,w,4); ctx.fillStyle='#f4f1ea'; ctx.fill(); ctx.lineWidth=2; ctx.strokeStyle='#8d887d'; ctx.stroke();
+  // Ladung
+  const cols=k.big?5:3, cw=(box-8)/cols, filled=Math.round(k.load*cols*2);
+  for(let i=0;i<cols*2;i++){ const c=Math.floor(i/2), r=i%2; if(i>=filled) continue;
+    ctx.fillStyle='#c79a5e'; rr(L/2-cab-3-4-(c+1)*cw+1.5, -w/2+3+r*(w-6)/2+1, cw-3, (w-6)/2-2, 2); ctx.fill(); }
+  ctx.fillStyle=col; rr(-L/2,-w/2,box,4,2); ctx.fill(); rr(-L/2,w/2-4,box,4,2); ctx.fill();
+  rr(L/2-cab,-w/2+1,cab,w-2,6); ctx.fillStyle=col; ctx.fill();
+  ctx.fillStyle='rgba(255,255,255,.75)'; rr(L/2-7,-w/2+4,4,w-8,2); ctx.fill();
+  ctx.restore();
+  // Nummer
+  txt(String(k.id),k.x,k.y,13,'#3b3830');
+  if(sel===k || (!sim.auto && (k.state==='cleared'||k.state==='parked'))){
+    const p=.5+.5*Math.sin(now/220); ctx.beginPath(); ctx.arc(k.x,k.y,L/2+8+(sel===k?0:p*4),0,7);
+    ctx.strokeStyle=sel===k?'#e8682a':'rgba(232,104,42,'+(.4+p*.5)+')'; ctx.lineWidth=sel===k?4:3; ctx.stroke();
+  }
+  if(k.wait>=15 && ['queue','cleared','parked','pforte'].includes(k.state)){
+    const s=Math.round(k.wait)+' min', y=k.y-k.Wd/2-18, c=k.wait>=45?'#c8412c':k.wait>=25?'#e8682a':'#7d7563';
+    ctx.font=`800 ${Math.max(13,11/scale)}px Nunito`; const tw=ctx.measureText(s).width+12;
+    rr(k.x-tw/2,y-10,tw,20,10); ctx.fillStyle=c; ctx.fill(); txt(s,k.x,y,13,'#fff','center',800);
+  }
+}
+function draw(now){
+  const g=sim.g; ctx.setTransform(scale*dpr,0,0,scale*dpr,0,0);
+  ctx.fillStyle='#9cc37a'; ctx.fillRect(0,0,g.W,g.H);
+  // Straße
+  ctx.fillStyle='#5d636b'; ctx.fillRect(0,g.LIN-22,g.W,g.LOUT-g.LIN+44);
+  ctx.strokeStyle='#e9e4d6'; ctx.lineWidth=2; ctx.setLineDash([18,16]); ctx.beginPath(); ctx.moveTo(0,(g.LIN+g.LOUT)/2); ctx.lineTo(g.W,(g.LIN+g.LOUT)/2); ctx.stroke(); ctx.setLineDash([]);
+  // Hof
+  ctx.fillStyle='#c4c3bd'; rr(g.BX0-22,g.doorY-4,g.EX+40-(g.BX0-22),g.fenceY-g.doorY+4,10); ctx.fill();
+  ctx.fillStyle='#bab9b2'; ctx.fillRect(g.BX0-22,g.YL-18,g.EX+40-(g.BX0-22),g.YL2-g.YL+36);
+  // Zaun
+  ctx.strokeStyle='#6d7a62'; ctx.lineWidth=4; ctx.beginPath();
+  ctx.moveTo(g.BX0-22,g.fenceY); ctx.lineTo(g.GX-28,g.fenceY); ctx.moveTo(g.GX+28,g.fenceY); ctx.lineTo(g.EX-28,g.fenceY); ctx.moveTo(g.EX+28,g.fenceY); ctx.lineTo(g.EX+40,g.fenceY); ctx.stroke();
+  // Schranke Pforte
+  const near=sim.trucks.some(k=>Math.hypot(k.x-g.GX,k.y-g.fenceY)<70 && k.state!=='queue' && k.state!=='pforte' && k.state!=='cleared');
+  ctx.save(); ctx.translate(g.GX+28,g.fenceY); ctx.rotate(near?-1.3:0); ctx.fillStyle='#fff'; ctx.fillRect(-56,-3,56,6); ctx.fillStyle='#d24b3a';
+  for(let i=0;i<4;i++) ctx.fillRect(-52+i*14,-3,7,6); ctx.restore();
+  // Pförtnerhaus
+  ctx.fillStyle='#f0e6d2'; rr(g.GX+34,g.fenceY-36,46,30,5); ctx.fill(); ctx.strokeStyle='#8d7f66'; ctx.lineWidth=2; ctx.stroke();
+  ctx.fillStyle='#7fb3d5'; ctx.fillRect(g.GX+40,g.fenceY-30,34,9);
+  txt('Pforte',g.GX+57,g.fenceY-12,11,'#5c5140');
+  const h0=sim.queue[0];
+  if(h0 && h0.state==='pforte'){ const p=1-h0.timer/Math.max(.01,sim.c.pforte); ctx.fillStyle='#fff'; rr(g.GX+34,g.fenceY-46,46,6,3); ctx.fill(); ctx.fillStyle='#e8682a'; rr(g.GX+34,g.fenceY-46,46*p,6,3); ctx.fill(); }
+  // Ausfahrt
+  txt('Ausfahrt',g.EX,g.fenceY-14,12,'#55544e');
+  // Wartezone
+  if(g.nb){ for(let j=0;j<=g.nb;j++){ const x=g.BX0+g.SW*j; ctx.strokeStyle='#f7f5ee'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(x,g.stallY-58); ctx.lineTo(x,g.stallY+58); ctx.stroke(); }
+    txt('Wartezone',g.BX0+g.SW*g.nb/2,g.stallY-72,13,'#55544e');
+    if(sel && sel.state==='cleared' && sim.stalls.includes(null)){ ctx.strokeStyle='#e8682a'; ctx.lineWidth=3; ctx.setLineDash([8,6]); rr(g.BX0-6,g.stallY-62,g.SW*g.nb+12,124,10); ctx.stroke(); ctx.setLineDash([]); } }
+  // Halle
+  const hx=g.X0, hy=g.hallY, hw=g.hallW, hh=g.doorY-hy;
+  ctx.fillStyle='rgba(0,0,0,.12)'; rr(hx+6,hy+8,hw,hh,8); ctx.fill();
+  ctx.fillStyle='#ece5d6'; rr(hx,hy,hw,hh,8); ctx.fill(); ctx.strokeStyle='#6e675c'; ctx.lineWidth=6; ctx.stroke();
+  txt('Lagerhalle',hx+hw/2,hy+18,15,'#7d7462');
+  sim.docks.forEach((d,i)=>{
+    const x=g.dx(i), zx=x-g.DS/2+6, zw=g.DS-12, zy=hy+34, zh=g.doorY-zy-8, ds=d.c.depts.map(deptOf).filter(Boolean);
+    if(ds.length){ ds.forEach((dp,j)=>{ ctx.fillStyle=dp.color+'2e'; ctx.fillRect(zx+zw*j/ds.length,zy,zw/ds.length,zh); }); }
+    else { ctx.save(); rr(zx,zy,zw,zh,6); ctx.clip(); ctx.strokeStyle='rgba(120,112,95,.18)'; ctx.lineWidth=6; for(let q=-zh;q<zw;q+=16){ctx.beginPath();ctx.moveTo(zx+q,zy+zh);ctx.lineTo(zx+q+zh,zy);ctx.stroke();} ctx.restore(); }
+    const lab = ds.length===0 ? 'frei' : ds.length===1 ? ds[0].name : 'geteilt';
+    txt(lab.length>15?lab.slice(0,14)+'…':lab,x,zy+12,12,ds.length===1?ds[0].color:'#6f6757',
+      'center',800);
+    if(ds.length>1) ds.forEach((dp,j)=>{ ctx.fillStyle=dp.color; ctx.beginPath(); ctx.arc(x-(ds.length-1)*8+j*16,zy+28,5,0,7); ctx.fill(); });
+    const k=d.truck;
+    // Paletten
+    if(k && (k.state==='work'||k.state==='reverse')){
+      const st=Math.round((1-k.load)*8);
+      for(let p=0;p<st;p++){ const c=p%4, r=Math.floor(p/4); ctx.fillStyle='#c79a5e'; rr(x-38+c*20,zy+42+r*20,16,16,2); ctx.fill(); ctx.strokeStyle='#9c7546'; ctx.lineWidth=1.5; ctx.stroke(); }
+    }
+    // Mitarbeiter
+    if(k && k.state==='work'){
+      const ph=(now/1400+i*.37)%1, f=ph<.5?ph*2:2-ph*2, wx=x+28, wy=g.doorY-14-f*(zh-50);
+      const carry=(k.op==='ent')===(ph<.5)?0:1;
+      if(carry){ ctx.fillStyle='#c79a5e'; rr(wx-7,wy-20,14,10,2); ctx.fill(); }
+      ctx.fillStyle='#f47230'; ctx.beginPath(); ctx.arc(wx,wy,8,0,7); ctx.fill();
+      ctx.fillStyle='#f2d2b0'; ctx.beginPath(); ctx.arc(wx,wy,4.5,0,7); ctx.fill();
+      // Fortschritt
+      const p=1-k.timer/k.dur; ctx.fillStyle='rgba(255,255,255,.9)'; rr(x-44,g.doorY-34,88,9,4); ctx.fill();
+      ctx.fillStyle='#2f9e5b'; rr(x-44,g.doorY-34,88*p,9,4); ctx.fill();
+      txt(Math.ceil(k.timer)+' min',x-20,g.doorY-46,11,'#4b463c');
+    }
+    // Tor
+    const st = !k ? 'free' : k.state==='work' ? 'work' : 'res';
+    ctx.fillStyle = st==='free' ? '#f7f4ec' : st==='work' ? '#3d4a44' : '#a7aaa4';
+    rr(x-38,g.doorY-6,76,12,3); ctx.fill();
+    let hl = sel && !k && allowed(d,sel);
+    if(hl){ const p=.5+.5*Math.sin(now/200); ctx.strokeStyle=`rgba(47,158,91,${.5+p*.5})`; ctx.lineWidth=5; rr(x-g.DS/2+4,g.doorY-4,g.DS-8,130,10); ctx.stroke(); }
+    else if(sel && (k || !allowed(d,sel))){ ctx.fillStyle='rgba(60,60,60,.18)'; rr(x-g.DS/2+4,g.doorY-4,g.DS-8,130,10); ctx.fill(); }
+    // Bodenmarkierung
+    ctx.strokeStyle='#f7f5ee'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(x-22,g.doorY+8); ctx.lineTo(x-22,g.doorY+108); ctx.moveTo(x+22,g.doorY+8); ctx.lineTo(x+22,g.doorY+108); ctx.stroke();
+    const nm=d.c.name||('Dock '+(i+1));
+    ctx.font=`800 ${Math.max(14,11/scale)}px Nunito`; const tw=ctx.measureText(nm).width+14;
+    rr(x-tw/2,g.doorY+112,tw,22,11); ctx.fillStyle='#fffaf1'; ctx.fill(); txt(nm,x,g.doorY+123,14,'#3b3830','center',800);
+  });
+  // Bäume
+  for(const t of trees(g)){ ctx.fillStyle='rgba(0,0,0,.12)'; ctx.beginPath(); ctx.arc(t.x+4,t.y+5,t.r,0,7); ctx.fill(); ctx.fillStyle='#5f9a52'; ctx.beginPath(); ctx.arc(t.x,t.y,t.r,0,7); ctx.fill(); ctx.fillStyle='#78b465'; ctx.beginPath(); ctx.arc(t.x-t.r*.3,t.y-t.r*.3,t.r*.55,0,7); ctx.fill(); }
+  // LKW
+  const ord=[...sim.trucks].sort((a,b)=>(a.state==='work')-(b.state==='work'));
+  for(const k of ord) drawTruck(k,now);
+  // Überlauf der Schlange
+  const off=sim.queue.filter(k=>k.x>g.W-20).length;
+  if(off){ rr(g.W-118,g.LIN-48,108,24,12); ctx.fillStyle='#c8412c'; ctx.fill(); txt('+'+off+' im Stau',g.W-64,g.LIN-36,13,'#fff','center',800); }
+  if(!sim.auto && h0 && h0.state==='cleared' && !sel){ const s='Wohin mit LKW '+h0.id+'?'; ctx.font=`800 ${Math.max(14,11/scale)}px Nunito`; const tw=ctx.measureText(s).width+18;
+    rr(h0.x-tw/2,h0.y-76,tw,26,13); ctx.fillStyle='#fffaf1'; ctx.fill(); ctx.strokeStyle='#e8682a'; ctx.lineWidth=2; ctx.stroke(); txt(s,h0.x,h0.y-63,14,'#3b3830','center',800); }
+}
+
+/* ---------- Klicks ---------- */
+cv.addEventListener('click',ev=>{
+  const r=cv.getBoundingClientRect(), g=sim.g, px=(ev.clientX-r.left)/scale, py=(ev.clientY-r.top)/scale;
+  const cand=[sim.queue[0],...sim.parked()].filter(k=>k&&(k.state==='cleared'||k.state==='parked'));
+  const hit=cand.find(k=>{ const dx=px-k.x, dy=py-k.y, c=Math.cos(-k.h), s=Math.sin(-k.h); return Math.abs(dx*c-dy*s)<k.L/2+10 && Math.abs(dx*s+dy*c)<k.Wd/2+12; });
+  if(hit){ sel = sel===hit ? null : hit; return; }
+  const d=sim.docks.find((d,i)=>Math.abs(px-g.dx(i))<g.DS/2 && py>g.hallY && py<g.doorY+140);
+  if(d){
+    let k=sel;
+    if(!k){ k=cand.filter(k=>allowed(d,k)).sort((a,b)=>a.arr-b.arr)[0]; if(!k){ toast('Gerade wartet kein passender LKW.'); return; } }
+    if(d.truck){ toast(`${d.c.name} ist belegt.`); return; }
+    if(!allowed(d,k)){ const dp=deptOf(k.dept); toast(`${d.c.name} ist nicht für ${dp?dp.name:'diesen Bereich'} freigegeben.`); return; }
+    sim.sendDock(k,d); sel=null; return;
+  }
+  if(sel && sel.state==='cleared' && px<g.GX-10 && py>g.stallY-70 && py<g.stallY+70){
+    const j=sim.stalls.indexOf(null); if(j<0){ toast('Die Wartezone ist voll.'); return; } sim.sendBuffer(sel,j); sel=null; return; }
+  sel=null;
+});
+
+/* ---------- Kennzahlen + Live-Kurve ---------- */
+function kpis(){
+  const c=$('#clock'); c.textContent=fmt(sim.t); c.classList.toggle('late',sim.t>cfg.close);
+  $('#k1').textContent=sim.arrived()+' / '+sim.total; $('#k2').textContent=sim.done.length;
+  const w=sim.waiting(); $('#k3').textContent=w; $('#kq').classList.toggle('warn',w>=3);
+  $('#k4').textContent=Math.round(sim.avgWait())+' min'; $('#k5').textContent=sim.maxQ;
+}
+function svgLine(svg,pts,o){
+  const W=svg.clientWidth||300, H=+svg.getAttribute('height'), m={l:30,r:10,t:10,b:22};
+  const x0=o.x0, x1=o.x1, y1=Math.max(o.ymin||4,...pts.map(p=>p.y))*1.1;
+  const X=v=>m.l+(v-x0)/(x1-x0||1)*(W-m.l-m.r), Y=v=>H-m.b-v/y1*(H-m.t-m.b);
+  let s='';
+  const yt=[0,Math.round(y1/2),Math.floor(y1)]; for(const v of [...new Set(yt)]) s+=`<line x1="${m.l}" x2="${W-m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${m.l-6}" y="${Y(v)+4}" text-anchor="end" font-size="12" fill="var(--mut)">${v}</text>`;
+  for(const t of o.xt) s+=`<text x="${X(t.v)}" y="${H-5}" text-anchor="middle" font-size="12" fill="var(--mut)">${t.l}</text>`;
+  if(o.mark!=null) s+=`<line x1="${X(o.mark)}" x2="${X(o.mark)}" y1="${m.t}" y2="${H-m.b}" stroke="var(--acc)" stroke-dasharray="4 4"/><text x="${X(o.mark)-4}" y="${m.t+10}" text-anchor="end" font-size="12" fill="var(--mut)">${o.markL}</text>`;
+  if(pts.length>1){
+    const d=pts.map((p,i)=>(i?'L':'M')+X(p.x).toFixed(1)+' '+Y(p.y).toFixed(1)).join('');
+    if(o.area) s+=`<path d="${d}L${X(pts[pts.length-1].x)} ${Y(0)}L${X(pts[0].x)} ${Y(0)}Z" fill="#257de0" opacity=".15"/>`;
+    s+=`<path d="${d}" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round"/>`;
+  }
+  if(o.dots) pts.forEach((p,i)=>{ const hi=i===o.hi; s+=`<circle cx="${X(p.x)}" cy="${Y(p.y)}" r="${hi?7:5}" fill="${hi?'var(--acc)':'#257de0'}" stroke="var(--panel)" stroke-width="2"><title>${p.tip}</title></circle>`;
+    if(hi) s+=`<text x="${X(p.x)}" y="${Y(p.y)-12}" text-anchor="middle" font-size="12" font-weight="700" fill="var(--ink)">heute</text>`; });
+  svg.innerHTML=s;
+}
+function liveChart(){
+  const x1=Math.max(cfg.close,sim.t), xt=[]; for(let h=Math.ceil(cfg.open/60);h*60<=x1;h+=(x1-cfg.open>600?2:1)) xt.push({v:h*60,l:h+' Uhr'});
+  svgLine($('#live'),sim.series.map(p=>({x:p.t,y:p.q})),{x0:cfg.open,x1,xt,mark:cfg.close,markL:'Schließzeit',area:true,ymin:4});
+}
+
+/* ---------- Tagesende ---------- */
+function showEnd(){
+  endShown=true; running=false; $('#play').textContent='Start';
+  const over=Math.max(0,sim.end-cfg.close), left=sim.trucks.length;
+  const busy=sim.docks.map(d=>d.busy/(Math.max(sim.end,cfg.close)-cfg.open));
+  const title = left ? `Tag abgebrochen` : over>5 ? `Feierabend um ${fmt(sim.end)}` : `Pünktlich fertig um ${fmt(sim.end)}`;
+  const sub = left ? `${left} LKW kamen nicht an eine Rampe. Prüfe, ob jeder Bereich eine Rampe hat.` : over>5 ? `${dur(over)} nach Schließzeit.` : `Alle LKW sind vor der Schließzeit weg.`;
+  $('#modal').innerHTML=`<h2>${title}</h2><div class="hint" style="margin:0">${sub}</div>
+  <div class="stats"><div>LKW heute<b>${sim.total}</b></div><div>Ø Wartezeit<b>${Math.round(sim.avgWait())} min</b></div>
+  <div>Längste Wartezeit<b>${Math.round(Math.max(0,...sim.done.map(k=>k.wait)))} min</b></div><div>Längste Schlange<b>${sim.maxQ} LKW</b></div></div>
+  <div class="bars">${sim.docks.map((d,i)=>`<div class="b"><span>${esc(d.c.name)}</span><span class="t"><i style="width:${Math.min(100,busy[i]*100)}%"></i></span><span>${Math.round(busy[i]*100)} %</span></div>`).join('')}</div>
+  <div class="note">Balken: Anteil der Zeit, in der die Rampe belegt war (Rangieren und Laden).</div>
+  <div class="acts" style="margin-top:12px"><button data-e="again">Gleicher Tag nochmal</button><button class="go" data-e="more">20 % mehr LKW</button><button data-e="close">Schließen</button></div>`;
+  $('#over').classList.add('show'); renderPanel();
+}
+$('#over').addEventListener('click',e=>{ if(e.target.id==='over') e.target.classList.remove('show'); });
+$('#modal').addEventListener('click',e=>{
+  const a=e.target.dataset.e; if(!a) return;
+  if(a==='close'){ $('#over').classList.remove('show'); return; }
+  if(a==='more'){ cfg.flows.forEach(f=>f.n=Math.round(f.n*1.2)); restart('Ein Fünftel mehr LKW. Wann wird es eng?'); running=true; $('#play').textContent='Pause'; return; }
+  restart(); running=true; $('#play').textContent='Pause';
+});
+
+/* ---------- Seitenleiste ---------- */
+const pane=$('#pane');
+function warnings(){
+  const w=[]; for(const f of cfg.flows){ const ok=cfg.docks.some(d=>!d.depts.length||d.depts.includes(f.dept));
+    if(!ok){ const dp=deptOf(f.dept); w.push(`Für <b>${esc(dp?dp.name:'?')}</b> gibt es keine Rampe. Diese LKW kommen nie dran.`); } }
+  return [...new Set(w)].map(s=>`<div class="warnbox">${s}</div>`).join('');
+}
+function renderPanel(){
+  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));
+  let h='';
+  if(tab==='rampen'){
+    h=`<h3>Bereiche</h3><p class="hint">Abteilungen, denen Rampen gehören können.</p>
+    ${cfg.depts.map((d,i)=>`<div class="dept"><span class="dot" style="background:${d.color}"></span><input type="text" data-k="dname" data-i="${i}" value="${esc(d.name)}" aria-label="Name Bereich"><button class="x" data-a="deldept" data-i="${i}" title="Bereich entfernen" aria-label="Bereich entfernen">×</button></div>`).join('')}
+    ${cfg.depts.length<PAL.length?'<button class="add" data-a="adddept">+ Bereich</button>':''}
+    <h3>Rampen <small>${cfg.docks.length} Stück</small></h3>
+    <p class="hint">Tippe einen Bereich an, um die Rampe zuzuordnen. Mehrere Bereiche = geteilte Rampe. „frei“ = jeder darf.</p>
+    ${warnings()}
+    ${cfg.docks.map((d,i)=>{ const n=d.depts.length, tg=n===0?'frei':n===1?'fest':'geteilt';
+      return `<div class="card"><div class="row"><input type="text" data-k="dock" data-i="${i}" value="${esc(d.name)}" aria-label="Name Rampe"><span class="tag">${tg}</span><button class="x" data-a="deldock" data-i="${i}" title="Rampe entfernen" aria-label="Rampe entfernen">×</button></div>
+      <div class="chips">${cfg.depts.map(dp=>`<button class="chip ${d.depts.includes(dp.id)?'on':''}" style="--c:${dp.color}" data-a="tog" data-i="${i}" data-d="${dp.id}">${esc(dp.name)}</button>`).join('')}<button class="chip ${n?'':'on'}" style="--c:#8a8578" data-a="free" data-i="${i}">frei</button></div></div>`; }).join('')}
+    <button class="add" data-a="adddock">+ Rampe</button>
+    <p class="note">Zuordnungen wirken sofort, auch mitten am Tag. Neue oder entfernte Rampen starten den Tag neu.</p>`;
+  } else if(tab==='verkehr'){
+    const tot=cfg.flows.reduce((s,f)=>s+f.n,0), big=cfg.flows.filter(f=>f.size==='gross').reduce((s,f)=>s+f.n,0);
+    h=`<h3>Wer kommt heute? <small>${tot} LKW, davon ${big} große</small></h3>
+    <p class="hint">Jeder Lieferstrom bringt LKW gleicher Art. Große LKW bringen Paletten, kleine fahren die internen Transporte.</p>
+    ${warnings()}
+    ${cfg.flows.map((f,i)=>`<div class="card"><div class="row"><input type="text" data-k="fname" data-i="${i}" value="${esc(f.name)}" aria-label="Name Lieferstrom"><button class="x" data-a="delflow" data-i="${i}" aria-label="Lieferstrom entfernen">×</button></div>
+      <div class="pseg"><button class="${f.size==='gross'?'on':''}" data-a="size" data-i="${i}" data-v="gross">Großer LKW</button><button class="${f.size==='klein'?'on':''}" data-a="size" data-i="${i}" data-v="klein">Kleiner LKW</button></div>
+      <div class="pseg"><button class="${f.op==='ent'?'on':''}" data-a="op" data-i="${i}" data-v="ent">Entladen</button><button class="${f.op==='be'?'on':''}" data-a="op" data-i="${i}" data-v="be">Beladen</button></div>
+      <label class="sel">Bereich <select data-k="fdept" data-i="${i}">${cfg.depts.map(d=>`<option value="${d.id}" ${d.id===f.dept?'selected':''}>${esc(d.name)}</option>`).join('')}</select></label>
+      <label class="sl"><span>LKW pro Tag</span><b id="vn${i}">${f.n}</b><input type="range" min="0" max="80" value="${f.n}" data-k="fn" data-i="${i}"></label>
+      <label class="sl"><span>Minuten zum ${f.op==='ent'?'Entladen':'Beladen'}</span><b id="vd${i}">${f.dur}</b><input type="range" min="5" max="120" step="5" value="${f.dur}" data-k="fdur" data-i="${i}"></label></div>`).join('')}
+    <button class="add" data-a="addflow">+ Lieferstrom</button>`;
+  } else if(tab==='betrieb'){
+    const hrs=v=>Array.from({length:24},(_,i)=>`<option value="${i*60}" ${i*60===v?'selected':''}>${i} Uhr</option>`).join('');
+    h=`<h3>Öffnungszeiten</h3><p class="hint">In dieser Zeit kommen die LKW an. Was danach noch auf dem Hof steht, sind Überstunden.</p>
+    <label class="sel">öffnet <select data-k="open">${hrs(cfg.open)}</select></label>
+    <label class="sel">schließt <select data-k="close">${hrs(cfg.close)}</select></label>
+    <h3>Wann kommen die LKW?</h3>
+    <div class="pseg"><button class="${cfg.pattern==='gleich'?'on':''}" data-a="pat" data-v="gleich">Gleichmäßig</button><button class="${cfg.pattern==='zufall'?'on':''}" data-a="pat" data-v="zufall">Zufällig</button><button class="${cfg.pattern==='morgen'?'on':''}" data-a="pat" data-v="morgen">Morgenspitze</button></div>
+    <h3>Hof</h3>
+    <label class="sl"><span>Anmeldung an der Pforte</span><b id="vp">${cfg.pforte} min</b><input type="range" min="0" max="10" value="${cfg.pforte}" data-k="pforte"></label>
+    <label class="sl"><span>Plätze in der Wartezone</span><b id="vb">${cfg.buffer}</b><input type="range" min="0" max="6" value="${cfg.buffer}" data-k="buffer"></label>
+    <label class="sl"><span>Ladezeiten schwanken um</span><b id="vs">± ${cfg.spread} %</b><input type="range" min="0" max="50" step="5" value="${cfg.spread}" data-k="spread"></label>
+    <p class="note">Ohne Wartezone muss jeder LKW an der Pforte warten, bis seine Rampe frei ist, und hält damit alle hinter sich auf.</p>
+    <h3>Zurücksetzen</h3><button class="add" data-a="reset">Alles auf Anfang</button>`;
+  } else {
+    const busyBase=Math.max(sim.end||sim.t,cfg.close)-cfg.open;
+    h=`<h3>Rampen heute</h3><p class="hint">Wie lange jede Rampe bisher belegt war.</p>
+    <div class="bars">${sim.docks.map(d=>{const p=busyBase>0?d.busy/busyBase:0; return `<div class="b"><span>${esc(d.c.name)}</span><span class="t"><i style="width:${Math.min(100,p*100)}%"></i></span><span>${Math.round(p*100)} %</span></div>`;}).join('')}</div>
+    <h3>Wo liegt die Grenze?</h3>
+    <p class="hint">Das Spiel spielt deinen Tag im Hintergrund mit weniger und mit mehr LKW durch, jeweils mehrmals mit Autopilot. Achte darauf, wo die Kurve steil wird.</p>
+    <button class="big" data-a="limit">Durchspielen</button><div id="lim">${limitRes||''}</div>`;
+  }
+  pane.innerHTML=h;
+}
+document.getElementById('tabs').addEventListener('click',e=>{ const t=e.target.dataset.t; if(t){ tab=t; renderPanel(); } });
+const newId=()=> 'd'+Math.random().toString(36).slice(2,7);
+pane.addEventListener('click',e=>{
+  const b=e.target.closest('[data-a]'); if(!b) return; const a=b.dataset.a, i=+b.dataset.i, v=b.dataset.v;
+  if(a==='tog'){ const d=cfg.docks[i], id=b.dataset.d; d.depts=d.depts.includes(id)?d.depts.filter(x=>x!==id):[...d.depts,id]; save(); renderPanel(); return; }
+  if(a==='free'){ cfg.docks[i].depts=[]; save(); renderPanel(); return; }
+  if(a==='adddock'){ cfg.docks.push({name:'Dock '+(cfg.docks.length+1),depts:[]}); return restart('Neue Rampe gebaut. Der Tag beginnt von vorn.'); }
+  if(a==='deldock'){ if(cfg.docks.length<=1) return toast('Eine Rampe muss bleiben.'); cfg.docks.splice(i,1); return restart('Rampe entfernt. Der Tag beginnt von vorn.'); }
+  if(a==='adddept'){ const used=cfg.depts.map(d=>d.color), color=PAL.find(c=>!used.includes(c))||PAL[0]; cfg.depts.push({id:newId(),name:'Neuer Bereich',color}); save(); renderPanel(); return; }
+  if(a==='deldept'){ if(cfg.depts.length<=1) return toast('Ein Bereich muss bleiben.'); const id=cfg.depts[i].id; cfg.depts.splice(i,1);
+    cfg.docks.forEach(d=>d.depts=d.depts.filter(x=>x!==id)); cfg.flows.forEach(f=>{ if(f.dept===id) f.dept=cfg.depts[0].id; }); return restart('Bereich entfernt.'); }
+  if(a==='size'){ cfg.flows[i].size=v; return restart(); }
+  if(a==='op'){ cfg.flows[i].op=v; return restart(); }
+  if(a==='addflow'){ cfg.flows.push({name:'Neuer Lieferstrom',size:'klein',op:'ent',dept:cfg.depts[0].id,n:5,dur:20}); return restart(); }
+  if(a==='delflow'){ cfg.flows.splice(i,1); return restart(); }
+  if(a==='pat'){ cfg.pattern=v; return restart(); }
+  if(a==='reset'){ cfg=DEF(); limitRes=null; return restart('Alles wieder auf Anfang.'); }
+  if(a==='limit') return runLimit();
+});
+pane.addEventListener('input',e=>{
+  const k=e.target.dataset.k; if(!k) return; const i=+e.target.dataset.i, v=e.target.value;
+  if(k==='dname'){ cfg.depts[i].name=v; save(); }
+  if(k==='dock'){ cfg.docks[i].name=v; save(); }
+  if(k==='fname'){ cfg.flows[i].name=v; save(); }
+  if(k==='fn'){ $('#vn'+i).textContent=v; }
+  if(k==='fdur'){ $('#vd'+i).textContent=v; }
+  if(k==='pforte') $('#vp').textContent=v+' min';
+  if(k==='buffer') $('#vb').textContent=v;
+  if(k==='spread') $('#vs').textContent='± '+v+' %';
+});
+pane.addEventListener('change',e=>{
+  const k=e.target.dataset.k; if(!k) return; const i=+e.target.dataset.i, v=e.target.value;
+  if(k==='dname'||k==='dock'||k==='fname'){ renderPanel(); return; }
+  if(k==='fn') cfg.flows[i].n=+v; else if(k==='fdur') cfg.flows[i].dur=+v; else if(k==='fdept') cfg.flows[i].dept=v;
+  else if(k==='open'){ cfg.open=+v; if(cfg.close<=cfg.open) cfg.close=Math.min(23*60,cfg.open+60); }
+  else if(k==='close'){ cfg.close=+v; if(cfg.close<=cfg.open) cfg.open=Math.max(0,cfg.close-60); }
+  else if(k==='pforte'||k==='buffer'||k==='spread') cfg[k]=+v;
+  limitRes=null; restart('Übernommen. Der Tag beginnt von vorn.');
+});
+
+/* ---------- Belastungstest ---------- */
+function runLimit(){
+  const mult=[.5,.75,1,1.25,1.5,1.75,2,2.5], seeds=[11,23,37,53], res=[]; let mi=0;
+  const box=$('#lim'); box.innerHTML='<p class="hint">Rechne … 0 %</p>';
+  const one=()=>{
+    const m=mult[mi], c=JSON.parse(JSON.stringify(cfg)); c.flows.forEach(f=>f.n=Math.round(f.n*m));
+    let w=0,o=0,q=0,n=0;
+    for(const s of seeds){ const S=new Sim(c,s); while(S.end==null) S.step(.25); w+=S.avgWait(); o+=Math.max(0,S.end-c.close); q+=S.maxQ; n=S.total; }
+    res.push({m,n,w:w/seeds.length,o:o/seeds.length,q:q/seeds.length}); mi++;
+    if(mi<mult.length){ if($('#lim')) $('#lim').innerHTML=`<p class="hint">Rechne … ${Math.round(mi/mult.length*100)} %</p>`; setTimeout(one,0); }
+    else showLimit(res);
+  };
+  setTimeout(one,30);
+}
+function showLimit(res){
+  const hi=res.findIndex(r=>r.m===1);
+  limitRes=`<div class="chartbox"><h4>Ø Wartezeit je LKW (Minuten)</h4><svg id="lw" height="150"></svg></div>
+  <div class="chartbox"><h4>Überstunden nach Schließzeit (Minuten)</h4><svg id="lo" height="150"></svg></div>
+  <p class="note">Je Punkt vier simulierte Tage mit Autopilot, gemittelt. Gleiche Rampen, gleiche Ladezeiten, nur mehr oder weniger LKW.</p>`;
+  if(tab!=='grenze') return;
+  $('#lim').innerHTML=limitRes; drawLimit(res,hi);
+}
+let lastLimit=null;
+function drawLimit(res,hi){
+  lastLimit={res,hi}; const xt=res.filter((r,i)=>i%2===0||i===res.length-1).map(r=>({v:r.n,l:String(r.n)}));
+  const p=k=>res.map(r=>({x:r.n,y:r[k],tip:`${r.n} LKW/Tag: ${k==='w'?'Ø Wartezeit':'Überstunden'} ${Math.round(r[k])} min`}));
+  svgLine($('#lw'),p('w'),{x0:res[0].n,x1:res[res.length-1].n,xt,dots:true,hi,ymin:10});
+  svgLine($('#lo'),p('o'),{x0:res[0].n,x1:res[res.length-1].n,xt,dots:true,hi,ymin:10});
+  // innerHTML vom Balken wird bei renderPanel aus limitRes übernommen; Diagramme neu zeichnen:
+}
+
+/* ---------- Steuerung ---------- */
+$('#play').onclick=()=>{ if(sim.end!=null){ restart(); } running=!running; $('#play').textContent=running?'Pause':'Start'; };
+$('#speed').onclick=e=>{ const v=e.target.dataset.v; if(!v) return; speed=+v; document.querySelectorAll('#speed button').forEach(b=>b.classList.toggle('on',b===e.target)); };
+$('#auto').onchange=e=>{ ui.auto=e.target.checked; sim.auto=ui.auto; sel=null; toast(ui.auto?'Autopilot an: das Spiel weist zu.':'Du weist zu: LKW anklicken, dann Rampe anklicken.'); };
+$('#newday').onclick=()=>{ seed=(Math.random()*1e9)|0; restart('Neuer Tag, neue Ankunftszeiten.'); };
+
+let last=performance.now(), lastUi=0;
+function loop(now){
+  const rdt=Math.min(.1,(now-last)/1000); last=now;
+  if(running && sim.end==null){ let left=rdt*speed; while(left>0){ const d=Math.min(.25,left); sim.step(d); left-=d; } }
+  if(sim.end!=null && !endShown) showEnd();
+  if(sel && sel.state!=='cleared' && sel.state!=='parked') sel=null;
+  draw(now);
+  if(now-lastUi>250){ lastUi=now; kpis(); liveChart();
+    if(tab==='grenze' && lastLimit && $('#lw') && !$('#lw').innerHTML) drawLimit(lastLimit.res,lastLimit.hi); }
+  requestAnimationFrame(loop);
+}
+restart();
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
