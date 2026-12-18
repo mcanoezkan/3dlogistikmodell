@@ -100,6 +100,19 @@ input[type=text],input[type=number]{border:1px solid var(--u-mittelgrau);border-
 .info b{font-weight:500;color:var(--u-primaer)}
 .info.warn{background:var(--u-berry);color:var(--u-weiss)}.info.warn b{color:var(--u-weiss)}
 .ents{margin-top:12px}
+.fleet{border:1px solid var(--u-mittelgrau);border-radius:var(--u-radius);padding:10px 12px;margin-top:12px}
+.fleet h5{font-size:16px;margin:0}
+.fleet .nr{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;font-size:15px}
+.fleet .nr input{width:76px;font:inherit;padding:4px 6px;border:1px solid var(--u-mittelgrau);border-radius:var(--u-radius);text-align:right;color:var(--u-primaer)}
+.fleet input[type=range]{width:100%;accent-color:var(--u-primaer);height:22px}
+.cyc{display:flex;margin-top:10px;border-radius:var(--u-radius);overflow:hidden;font-size:13px;color:var(--u-weiss);min-height:26px}
+.cyc span{display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden;padding:0 4px;min-width:44px}
+.cyc span:nth-child(1){background:var(--u-mittelgrau);color:var(--u-text)}.cyc span:nth-child(2){background:var(--u-petrol)}.cyc span:nth-child(3){background:var(--u-primaer)}
+.back{margin-top:8px;font-size:15px}.back b{color:var(--u-primaer);font-weight:600}
+.vlist{margin-top:10px}.vh{font-size:13px;margin-bottom:4px}
+.vlist .v{display:flex;gap:8px;align-items:baseline;font-size:14px;padding:4px 0;border-top:1px solid var(--u-hellgrau)}
+.vlist .v>b{min-width:28px;color:var(--u-primaer);font-weight:600}
+.vlist .v.ok>b{color:var(--u-gruen)}.vlist .v.tour span{color:var(--u-text)}
 .ents h5{font-size:16px;display:flex;justify-content:space-between;align-items:baseline}
 .ents h5 span{font-weight:400;font-size:14px;color:var(--u-text)}
 .er{display:grid;grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr) 3.8em auto;gap:4px 6px;align-items:center;margin-top:8px;font-size:14px;padding-top:8px;border-top:1px solid var(--u-hellgrau)}
@@ -290,7 +303,7 @@ class Sim{
     const R=rng(seed), g=this.g, all=[];
     this.docks=c.docks.map((d,i)=>({c:d,i,truck:null,busy:0,log:[]}));
     this.stalls=Array.from({length:c.buffer},()=>null);
-    this.fleet=c.flows.map(f=>f.on&&f.fleet.on?{free:Math.max(1,f.fleet.n),ret:[],tour:f.fleet.tour}:null);
+    this.fleet=c.flows.map(f=>f.on&&f.fleet.on?{tour:f.fleet.tour,cyc:[],veh:Array.from({length:Math.max(1,f.fleet.n)},(_,j)=>({no:j+1,state:'bereit',back:0,k:null}))}:null);
     c.flows.forEach((f,fi)=>{ if(!f.on) return; const ty=TYPES[f.size], lift=f.lift?f.liftMin:0;
       f.entries.forEach(e=>{ const n=e.n, a=Math.max(c.open,e.from), b=Math.max(a+1,e.to);
         for(let k=0;k<n;k++){
@@ -335,7 +348,7 @@ class Sim{
       const w=[{x:x+78,y:g.YL2,h:E}]; if(x+78 < g.EX-60) w.push({x:g.EX-42,y:g.YL2,h:E});
       w.push({x:g.EX,y:g.fenceY+4,h:S},{x:g.EX+56,y:g.LOUT,h:E},{x:g.W+160,y:g.LOUT,h:E});
       this.go(k,w,EXIT,'exit',false,()=>{ k.state='done'; k.fin=this.t; this.done.push(k);
-        const F=this.fleet[k.f]; if(F) F.ret.push(this.t+F.tour); });
+        const v=k.veh; if(v){ v.state='tour'; v.back=this.t+this.fleet[k.f].tour; v.k=null; v.last=k.sup; this.fleet[k.f].cyc.push(v.back-k.rel); } });
     });
   }
   dispatch(){
@@ -346,11 +359,11 @@ class Sim{
   }
   step(dt){
     const g=this.g; this.t+=dt;
-    for(const F of this.fleet) if(F){ F.ret.sort((a,b)=>a-b); while(F.ret.length && F.ret[0]<=this.t){ F.ret.shift(); F.free++; } }
+    for(const F of this.fleet) if(F) for(const v of F.veh) if(v.state==='tour' && v.back<=this.t) v.state='bereit';
     for(let i=0;i<this.pending.length;){
       const k=this.pending[i]; if(k.arr>this.t) break; const F=this.fleet[k.f];
-      if(F){ if(F.free<=0){ i++; continue; } F.free--; }
-      this.pending.splice(i,1); k.late=this.t-k.arr; k.state='queue'; this.queue.push(k); this.trucks.push(k);
+      if(F){ const v=F.veh.find(v=>v.state==='bereit'); if(!v){ i++; continue; } v.state='fahrt'; v.k=k; k.veh=v; k.label='F'+v.no+' '+k.sup; }
+      this.pending.splice(i,1); k.late=this.t-k.arr; k.rel=this.t; k.state='queue'; this.queue.push(k); this.trucks.push(k);
     }
     let front=g.GX+14;
     this.queue.forEach((k,i)=>{
@@ -445,7 +458,7 @@ function drawTruck(k,now){
   // Lieferant auf dem Fahrzeug, immer lesbar
   ctx.save(); ctx.translate(k.x,k.y); let a=k.h; if(Math.cos(a)<-0.01) a+=Math.PI; ctx.rotate(a);
   const fs=Math.max(10,10.5/scale); ctx.font=`500 ${fs}px ${FONT}`;
-  const s=fit(k.sup,L-6);
+  const s=fit(k.label||k.sup,L-6);
   if(s){ const tw=ctx.measureText(s).width+6; rr(-tw/2,-fs/2-2,tw,fs+4,2); ctx.fillStyle='rgba(255,255,255,.9)'; ctx.fill();
     ctx.fillStyle='#0A223C'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(s,0,.5); }
   ctx.restore();
@@ -633,7 +646,42 @@ function warnings(){
 }
 const times=(v,lo=0,hi=24)=>{ let o=''; for(let t=lo*60;t<=hi*60;t+=30) o+=`<option value="${t}" ${t===v?'selected':''}>${hm(t)}</option>`; return o; };
 function dockMin(f){ return (f.op!=='be'?f.durE:0)+(f.op!=='ent'?f.durB:0)+(f.lift?f.liftMin:0); }
-function cycle(f){ const yard=cfg.pforte+12, dock=dockMin(f), cyc=yard+dock+f.fleet.tour, cap=f.fleet.n*Math.max(1,Math.floor((cfg.close-cfg.open)/cyc)); return {yard,dock,cyc,cap}; }
+function cycle(f,n=f.fleet.n,tour=f.fleet.tour){ const yard=cfg.pforte+12, dock=dockMin(f), cyc=yard+dock+tour, cap=n*Math.max(1,Math.floor((cfg.close-cfg.open)/cyc)); return {yard,dock,cyc,cap,n,tour}; }
+function fleetCalc(f,n,tour){
+  const c=cycle(f,n,tour), N=sumN(f), short=N>c.cap;
+  return `<div class="cyc"><span style="flex:${c.yard}">Hof ${c.yard}</span><span style="flex:${c.dock}">Rampe ${c.dock}</span><span style="flex:${Math.max(c.tour,1)}">Tour ${c.tour}</span></div>
+    <div class="back">Ein Fahrzeug ist frühestens nach <b>${c.cyc} min</b> wieder an der Pforte.</div>
+    <div class="info ${short?'warn':''}">${n} ${n===1?'Fahrzeug schafft':'Fahrzeuge schaffen'} von ${hm(cfg.open)} bis ${hm(cfg.close)} Uhr etwa <b>${c.cap} Fahrten</b>, geplant sind ${N}.${short?' Es fehlen Fahrzeuge oder die Tour ist zu lang.':''}</div>`;
+}
+function fleetBlock(f,i){
+  const on=f.fleet.on;
+  return `<div class="fleet"><h5>Fahrzeuge und Umlauf</h5>
+    <div class="pseg"><button class="${on?'':'on'}" data-a="fleetmode" data-i="${i}" data-v="0">jede Fahrt ein eigenes Fahrzeug</button><button class="${on?'on':''}" data-a="fleetmode" data-i="${i}" data-v="1">eigene Flotte</button></div>
+    ${on?`<div class="nr"><span>Fahrzeuge in der Flotte</span><input type="number" min="1" max="30" value="${f.fleet.n}" data-k="ffn" data-i="${i}" aria-label="Anzahl Fahrzeuge"></div>
+      <input type="range" min="1" max="30" value="${f.fleet.n}" data-k="ffn" data-i="${i}" aria-label="Anzahl Fahrzeuge">
+      <div class="nr"><span>Tour, bis das Fahrzeug wiederkommt (min)</span><input type="number" min="0" max="480" step="5" value="${f.fleet.tour}" data-k="fft" data-i="${i}" aria-label="Tourdauer in Minuten"></div>
+      <input type="range" min="0" max="480" step="5" value="${f.fleet.tour}" data-k="fft" data-i="${i}" aria-label="Tourdauer in Minuten">
+      <div id="fc${i}">${fleetCalc(f,f.fleet.n,f.fleet.tour)}</div>
+      <div class="vlist" id="fl${i}">${fleetLive(i)}</div>`
+    :`<p class="hint">Jede Fahrt kommt mit einem eigenen Fahrzeug, z. B. Lieferanten mit vielen LKW. Mit „eigene Flotte“ legst du fest, wie viele Fahrzeuge es gibt und wie lange eine Tour dauert.</p>`}
+  </div>`;
+}
+function fleetLive(i){
+  const F=sim&&sim.fleet[i]; if(!F) return '<p class="hint">Der Strom ist ausgeschaltet.</p>';
+  const t=sim.t, rest=m=>Math.max(0,Math.ceil(m)), wait=sim.pending.filter(k=>k.f===i&&k.arr<=t).length;
+  const row=v=>{ const k=v.k; let s, c='';
+    if(v.state==='bereit'){ s='bereit, wartet auf die nächste Fahrt'; c='ok'; }
+    else if(v.state==='tour'){ s=`auf Tour, zurück um <b>${hm(Math.round(v.back))}</b> (noch ${rest(v.back-t)} min)`; c='tour'; }
+    else if(k.state==='work') s=`${esc(k.sup)} an <b>${esc(k.dock.c.name)}</b>, noch ${rest(k.timer)} min`;
+    else if(k.state==='pullout'||k.state==='exit') s=`${esc(k.sup)} verlässt den Hof`;
+    else if(k.stall!=null) s=`${esc(k.sup)} wartet in der Wartezone`;
+    else if(k.dock) s=`${esc(k.sup)} fährt zu ${esc(k.dock.c.name)}`;
+    else s=`${esc(k.sup)} wartet an der Pforte`;
+    return `<div class="v ${c}"><b>F${v.no}</b><span>${s}</span></div>`; };
+  const cy=F.cyc.length?Math.round(F.cyc.reduce((a,b)=>a+b,0)/F.cyc.length):null;
+  return `<div class="vh">Live um ${hm(Math.floor(t))} Uhr${cy!=null?` · gemessener Umlauf heute Ø ${cy} min`:''}</div>${F.veh.map(row).join('')}
+    ${wait?`<div class="info warn">${wait} ${wait===1?'Fahrt wartet':'Fahrten warten'} gerade auf ein freies Fahrzeug.</div>`:''}`;
+}
 function flowBody(f,i){
   const c=cycle(f), n=sumN(f);
   return `<div class="fb">
@@ -648,12 +696,9 @@ function flowBody(f,i){
     <label class="check"><input type="checkbox" data-k="flift" data-i="${i}" ${f.lift?'checked':''}> braucht Hubtisch (Rampe höher als Fahrzeug)</label>
     ${f.lift?`<label class="sl"><span>Hubtisch hoch und runter, zusammen</span><b id="vl${i}">${f.liftMin} min</b><input type="range" min="2" max="20" value="${f.liftMin}" data-k="fliftmin" data-i="${i}"></label>`:''}
     ${f.op==='beides'||f.lift?`<div class="info">Das Fahrzeug bleibt <b>${dockMin(f)} min</b> an der Rampe.</div>`:''}
+    ${fleetBlock(f,i)}
     <div class="lbl">Ankunft im Zeitfenster</div>
     <div class="pseg" style="margin-top:4px"><button class="${f.pattern==='gleich'?'on':''}" data-a="pat" data-i="${i}" data-v="gleich">gleichmäßig verteilt</button><button class="${f.pattern==='zufall'?'on':''}" data-a="pat" data-i="${i}" data-v="zufall">zufällig</button></div>
-    <label class="check"><input type="checkbox" data-k="fleet" data-i="${i}" ${f.fleet.on?'checked':''}> feste Fahrzeugflotte (Fahrzeuge fahren Touren und kommen zurück)</label>
-    ${f.fleet.on?`<label class="sl"><span>Fahrzeuge in der Flotte</span><b id="vfn${i}">${f.fleet.n}</b><input type="range" min="1" max="20" value="${f.fleet.n}" data-k="ffn" data-i="${i}"></label>
-      <label class="sl"><span>Dauer einer Tour, bis das Fahrzeug zurück ist</span><b id="vft${i}">${f.fleet.tour} min</b><input type="range" min="0" max="240" step="5" value="${f.fleet.tour}" data-k="fft" data-i="${i}"></label>
-      <div class="info ${n>c.cap?'warn':''}">Ein Fahrzeug ist nach etwa <b>${c.cyc} min</b> wieder an der Pforte: Hof und Rangieren ca. ${c.yard} min, an der Rampe ${c.dock} min, Tour ${f.fleet.tour} min.<br>${f.fleet.n} Fahrzeuge schaffen bis ${hm(cfg.close)} Uhr etwa <b>${c.cap} Fahrten</b>, geplant sind ${n}.</div>`:''}
     <div class="ents"><h5>Lieferanten und Zeitfenster <span>${n} Fahrten am Tag</span></h5>
       ${f.entries.map((e,j)=>`<div class="er"><input type="text" data-k="ename" data-i="${i}" data-j="${j}" value="${esc(e.name)}" aria-label="Name"><button class="x" data-a="delent" data-i="${i}" data-j="${j}" aria-label="Eintrag entfernen">×</button><span>von</span><select data-k="efrom" data-i="${i}" data-j="${j}" aria-label="von">${times(e.from)}</select><span>bis</span><select data-k="eto" data-i="${i}" data-j="${j}" aria-label="bis">${times(e.to)}</select><input type="number" min="0" max="99" data-k="en" data-i="${i}" data-j="${j}" value="${e.n}" aria-label="Anzahl Fahrten"><span>Fahrten</span></div>`).join('')}
       <button class="add s" data-a="addent" data-i="${i}">+ Lieferant oder Lieferung</button></div>
@@ -682,7 +727,7 @@ function renderPanel(){
     ${warnings()}
     ${cfg.flows.map((f,i)=>{ const open=ui.open.has(i), dp=deptOf(f.dept);
       return `<div class="flow ${f.on?'':'off'}"><div class="fh">
-        <button class="fx ${open?'open':''}" data-a="fopen" data-i="${i}" aria-expanded="${open}"><span class="fn">${esc(f.name||'Ohne Namen')}</span><span class="fs">${sumN(f)} Fahrten · ${TYPES[f.size].label} · ${OPS[f.op]}${f.fleet.on?` · ${f.fleet.n} Fahrzeuge`:''}${dp?' · '+esc(dp.name):''}</span></button>
+        <button class="fx ${open?'open':''}" data-a="fopen" data-i="${i}" aria-expanded="${open}"><span class="fn">${esc(f.name||'Ohne Namen')}</span><span class="fs">${sumN(f)} Fahrten · ${TYPES[f.size].label} · ${OPS[f.op]}${f.fleet.on?` · ${f.fleet.n} Fahrzeuge, zurück nach ca. ${cycle(f).cyc} min`:''}${dp?' · '+esc(dp.name):''}</span></button>
         <label class="sw"><input type="checkbox" data-k="fon" data-i="${i}" ${f.on?'checked':''}> ${f.on?'aktiv':'aus'}</label></div>
         ${open?flowBody(f,i):''}</div>`; }).join('')}
     <button class="add" data-a="addflow" style="margin-top:12px">+ Lieferstrom</button>`;
@@ -737,6 +782,7 @@ pane.addEventListener('click',e=>{
   if(a==='size'){ const f=cfg.flows[i]; f.size=v; if(v==='paket') f.lift=true; return restart(v==='paket'?'Transporter brauchen einen Hubtisch. Die Zeit dafür ist eingerechnet.':''); }
   if(a==='op'){ cfg.flows[i].op=v; return restart(); }
   if(a==='pat'){ cfg.flows[i].pattern=v; return restart(); }
+  if(a==='fleetmode'){ cfg.flows[i].fleet.on=v==='1'; limitRes=null; lastLimit=null; return restart(); }
   if(a==='addflow'){ cfg.flows.push({name:'Neuer Lieferstrom',on:true,size:'klein',op:'ent',dept:cfg.depts[0].id,durE:20,durB:20,lift:false,liftMin:6,pattern:'zufall',fleet:{on:false,n:2,tour:45},entries:[{name:'Lieferant 1',from:H(8),to:H(12),n:3}]}); ui.open.add(cfg.flows.length-1); return restart(); }
   if(a==='delflow'){ cfg.flows.splice(i,1); ui.open=new Set([...ui.open].filter(x=>x<i).concat([...ui.open].filter(x=>x>i).map(x=>x-1))); return restart(); }
   if(a==='addent'){ const f=cfg.flows[i]; f.entries.push({name:'Lieferant '+(f.entries.length+1),from:cfg.open,to:Math.min(cfg.open+H(2),cfg.close),n:1}); return restart(); }
@@ -751,7 +797,8 @@ pane.addEventListener('input',e=>{
   if(k==='ename'){ cfg.flows[i].entries[j].name=v; save(); }
   if(k==='fdurE') set('vE'+i,v); if(k==='fdurB') set('vB'+i,v);
   if(k==='fliftmin') set('vl'+i,v+' min');
-  if(k==='ffn') set('vfn'+i,v); if(k==='fft') set('vft'+i,v+' min');
+  if(k==='ffn'||k==='fft'){ const f=cfg.flows[i]; pane.querySelectorAll(`[data-k="${k}"][data-i="${i}"]`).forEach(x=>{ if(x!==e.target) x.value=v; });
+    const n=Math.max(1,+pane.querySelector(`[data-k="ffn"][data-i="${i}"]`).value||1), tr=Math.max(0,+pane.querySelector(`[data-k="fft"][data-i="${i}"]`).value||0), fc=$('#fc'+i); if(fc) fc.innerHTML=fleetCalc(f,n,tr); }
   if(k==='pforte') set('vp',v+' min'); if(k==='buffer') set('vb',v); if(k==='spread') set('vs','± '+v+' %');
 });
 pane.addEventListener('change',e=>{
@@ -763,8 +810,7 @@ pane.addEventListener('change',e=>{
   else if(k==='fdept') f.dept=v;
   else if(k==='flift') f.lift=el.checked;
   else if(k==='fliftmin') f.liftMin=+v;
-  else if(k==='fleet') f.fleet.on=el.checked;
-  else if(k==='ffn') f.fleet.n=+v; else if(k==='fft') f.fleet.tour=+v;
+  else if(k==='ffn') f.fleet.n=Math.max(1,Math.min(30,Math.round(+v)||1)); else if(k==='fft') f.fleet.tour=Math.max(0,Math.min(480,Math.round(+v)||0));
   else if(k==='efrom'||k==='eto'){ const en=f.entries[j]; en[k==='efrom'?'from':'to']=+v; if(en.to<=en.from){ if(k==='efrom') en.to=en.from+30; else en.from=en.to-30; } }
   else if(k==='en') f.entries[j].n=Math.max(0,Math.min(99,Math.round(+v)||0));
   else if(k==='open'){ cfg.open=+v; if(cfg.close<=cfg.open) cfg.close=cfg.open+60; }
@@ -861,7 +907,7 @@ function loop(now){
   if(sim.end!=null && !endShown) showEnd();
   if(sel && sel.state!=='cleared' && sel.state!=='parked') sel=null;
   draw(now);
-  if(now-lastUi>250){ lastUi=now; kpis(); gantt(); }
+  if(now-lastUi>250){ lastUi=now; kpis(); gantt(); if(tab==='verkehr') cfg.flows.forEach((f,i)=>{ const el=$('#fl'+i); if(el) el.innerHTML=fleetLive(i); }); }
   requestAnimationFrame(loop);
 }
 restart();
